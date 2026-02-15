@@ -1,26 +1,20 @@
-"""
-Мультипарсер для одновременного поиска на всех маркетплейсах
-"""
 import threading
 import time
-from parser.simple_ozon_parser import SimpleOzonParser  # НОВЫЙ импорт
+from parser.simple_ozon_parser import SimpleOzonParser
 from parser.yandex_parser import YandexParser
 from parser.wildberries_parser import WildberriesParser
 
 
 class MultiParser:
-    """Класс для одновременного парсинга всех маркетплейсов"""
 
     def __init__(self):
         pass
 
     def extract_price_value(self, price_str):
-        """Извлекает числовое значение цены из строки"""
         if not price_str or 'Цена не указана' in price_str:
             return float('inf')
 
         try:
-            # Удаляем все символы кроме цифр
             cleaned = ''.join(filter(str.isdigit, price_str))
             if cleaned:
                 return float(cleaned)
@@ -29,10 +23,8 @@ class MultiParser:
             return float('inf')
 
     def process_query(self, query, session_id):
-        """Основной метод - запуск всех парсеров"""
         print(f"[MULTI][SESSION {session_id}] Запускаю поиск на всех маркетплейсах: '{query}'")
 
-        # Создаем ЛОКАЛЬНЫЕ переменные для этой сессии
         results = {}
         completed = {
             'ozon': False,
@@ -40,14 +32,12 @@ class MultiParser:
             'wildberries': False
         }
 
-        # Увеличенные таймауты
         timeouts = {
-            'ozon': 90,      # Уменьшили для простого парсера
-            'yandex': 120,
+            'ozon': 90,
+            'yandex': 180,
             'wildberries': 90
         }
 
-        # Функции для запуска в потоках
         def run_ozon():
             print(f"[MULTI][SESSION {session_id}] Запускаю УПРОЩЕННЫЙ Ozon парсер...")
             try:
@@ -177,7 +167,6 @@ class MultiParser:
                 except:
                     pass
 
-        # Создаем и запускаем потоки
         threads = []
 
         ozon_thread = threading.Thread(target=run_ozon)
@@ -189,11 +178,9 @@ class MultiParser:
         wb_thread = threading.Thread(target=run_wildberries)
         threads.append(wb_thread)
 
-        # Запускаем все потоки
         for thread in threads:
             thread.start()
 
-        # Ждем завершения с таймаутами
         print(f"[MULTI][SESSION {session_id}] Ожидаю завершения всех парсеров...")
 
         ozon_thread.join(timeout=timeouts['ozon'])
@@ -229,7 +216,6 @@ class MultiParser:
                 }
             completed['wildberries'] = True
 
-        # Проверяем завершение
         for marketplace in ['ozon', 'yandex', 'wildberries']:
             if not completed[marketplace]:
                 if marketplace not in results:
@@ -240,7 +226,6 @@ class MultiParser:
                     }
                 completed[marketplace] = True
 
-        # Статистика
         successful = sum(1 for r in results.values() if r.get('success', False))
         print(f"[MULTI][SESSION {session_id}] Поиск завершен. Успешно: {successful}/{len(results)}")
 

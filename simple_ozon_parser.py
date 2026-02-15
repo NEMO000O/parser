@@ -1,6 +1,3 @@
-"""
-Упрощенный парсер Ozon - обходит блокировки
-"""
 import time
 import re
 from selenium import webdriver
@@ -12,36 +9,29 @@ import random
 
 
 class SimpleOzonParser:
-    """Упрощенный парсер для Ozon"""
-
     def __init__(self, headless=True):
         self.headless = headless
         self.driver = None
 
     def setup_driver(self):
-        """Настройка драйвера для обхода блокировок"""
         options = webdriver.ChromeOptions()
 
-        # Основные опции
         if self.headless:
             options.add_argument('--headless=new')
         options.add_argument('--window-size=1920,1080')
         options.add_argument('--no-sandbox')
         options.add_argument('--disable-dev-shm-usage')
 
-        # Обход детекта
         options.add_argument("--disable-blink-features=AutomationControlled")
         options.add_experimental_option("excludeSwitches", ["enable-automation"])
         options.add_experimental_option('useAutomationExtension', False)
 
-        # User-Agent (мобильный иногда лучше работает)
         user_agents = [
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
             'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1'
         ]
         options.add_argument(f'user-agent={random.choice(user_agents)}')
 
-        # Дополнительные опции
         options.add_argument('--disable-gpu')
         options.add_argument('--disable-extensions')
         options.add_argument('--disable-popup-blocking')
@@ -52,12 +42,10 @@ class SimpleOzonParser:
             service = Service(ChromeDriverManager().install())
             self.driver = webdriver.Chrome(service=service, options=options)
 
-            # Устанавливаем таймауты
             self.driver.set_page_load_timeout(20)
             self.driver.set_script_timeout(20)
             self.driver.implicitly_wait(3)
 
-            # Обход детекта через JS
             self.driver.execute_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
             self.driver.execute_script("window.navigator.chrome = {runtime: {}};")
 
@@ -65,7 +53,6 @@ class SimpleOzonParser:
 
         except Exception as e:
             print(f"[OZON SIMPLE] Ошибка драйвера: {e}")
-            # Пробуем без webdriver-manager
             try:
                 self.driver = webdriver.Chrome(options=options)
                 self.driver.set_page_load_timeout(20)
@@ -75,29 +62,23 @@ class SimpleOzonParser:
                 raise
 
     def search_products(self, query):
-        """Поиск товаров на Ozon"""
         print(f"[OZON SIMPLE] Ищу: '{query}'")
 
         if not self.driver:
             self.setup_driver()
 
         try:
-            # Используем мобильную версию - меньше блокировок
             url = f"https://m.ozon.ru/search/?text={query}"
             print(f"[OZON SIMPLE] Загружаю: {url}")
 
             self.driver.get(url)
             time.sleep(3 + random.uniform(1, 2))
 
-            # Проверяем загрузку
             if "ozon" not in self.driver.current_url.lower():
                 print("[OZON SIMPLE] Не удалось загрузить Ozon")
                 return []
 
-            # Прокручиваем для загрузки товаров
             self.scroll_page()
-
-            # Ищем товары
             products = self.extract_products()
             print(f"[OZON SIMPLE] Найдено товаров: {len(products)}")
 
@@ -111,24 +92,19 @@ class SimpleOzonParser:
             return []
 
     def scroll_page(self):
-        """Прокрутка страницы"""
         try:
-            # Плавная прокрутка
             scroll_pause = 0.5
             last_height = self.driver.execute_script("return document.body.scrollHeight")
 
-            for i in range(3):  # 3 раза прокручиваем
-                # Прокручиваем вниз
+            for i in range(3):
                 self.driver.execute_script("window.scrollTo(0, document.body.scrollHeight);")
                 time.sleep(scroll_pause + random.uniform(0.2, 0.5))
 
-                # Проверяем новую высоту
                 new_height = self.driver.execute_script("return document.body.scrollHeight")
                 if new_height == last_height:
                     break
                 last_height = new_height
 
-            # Возвращаемся немного наверх
             self.driver.execute_script("window.scrollTo(0, 200);")
             time.sleep(1)
 
@@ -136,11 +112,9 @@ class SimpleOzonParser:
             print(f"[OZON SIMPLE] Ошибка прокрутки: {e}")
 
     def extract_products(self):
-        """Извлечение товаров со страницы"""
         products = []
 
         try:
-            # Селекторы для товаров на мобильной версии
             product_selectors = [
                 'a[href*="/product/"]',
                 'div[data-widget="searchResultsV2"] a',
@@ -158,15 +132,13 @@ class SimpleOzonParser:
                 except:
                     continue
 
-            # Фильтруем и собираем данные
             seen_urls = set()
-            for link in all_links[:20]:  # Берем первые 10 товаров
+            for link in all_links[:20]:
                 try:
                     url = link.get_attribute('href')
                     if not url or 'product' not in url:
                         continue
 
-                    # Нормализуем URL
                     if url.startswith('/'):
                         url = f'https://m.ozon.ru{url}'
                     elif not url.startswith('http'):
@@ -176,13 +148,10 @@ class SimpleOzonParser:
                         continue
                     seen_urls.add(url)
 
-                    # Получаем название и цену из ближайших элементов
                     try:
-                        # Ищем родительский контейнер
                         container = link.find_element(By.XPATH,
                                                       "./ancestor::div[contains(@class, 'widget') or contains(@class, 'tile') or contains(@class, 'item')][1]")
 
-                        # Название
                         name = "Товар с Ozon"
                         try:
                             name_elem = container.find_element(By.CSS_SELECTOR,
@@ -191,7 +160,6 @@ class SimpleOzonParser:
                         except:
                             pass
 
-                        # Цена
                         price = "Цена не указана"
                         try:
                             price_elem = container.find_element(By.CSS_SELECTOR,
@@ -202,7 +170,6 @@ class SimpleOzonParser:
                         except:
                             pass
 
-                        # Чистим цену
                         price = re.sub(r'\s+', ' ', price).strip()
 
                         products.append({
@@ -214,7 +181,6 @@ class SimpleOzonParser:
                         })
 
                     except:
-                        # Если не нашли в контейнере, используем базовые данные
                         products.append({
                             'marketplace': 'ozon',
                             'name': f"Товар по запросу",
@@ -233,7 +199,6 @@ class SimpleOzonParser:
         return products
 
     def extract_article_from_url(self, url):
-        """Извлекает артикул из URL"""
         try:
             match = re.search(r'/product/(\d+)', url)
             if match:
@@ -243,7 +208,6 @@ class SimpleOzonParser:
         return ""
 
     def find_cheapest(self, products):
-        """Находит самый дешевый товар"""
         if not products:
             return None
 
@@ -254,7 +218,6 @@ class SimpleOzonParser:
             try:
                 price_str = product['price']
                 if 'Цена не указана' not in price_str:
-                    # Извлекаем цифры из цены
                     digits = ''.join(filter(str.isdigit, price_str))
                     if digits:
                         price = int(digits)
@@ -267,7 +230,6 @@ class SimpleOzonParser:
         return cheapest
 
     def process_query(self, query):
-        """Основной метод обработки запроса"""
         print(f"[OZON SIMPLE] Обрабатываю запрос: '{query}'")
 
         try:
@@ -286,7 +248,6 @@ class SimpleOzonParser:
             return None
 
     def close(self):
-        """Закрытие драйвера"""
         if self.driver:
             try:
                 self.driver.quit()

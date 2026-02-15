@@ -9,14 +9,12 @@ from urllib.parse import quote
 
 class WildberriesParser:
     def __init__(self, driver=None, headless=True):
-        """Упрощенный парсер Wildberries"""
         self.driver = driver
         self.headless = headless
         if not self.driver:
             self.setup_driver()
 
     def setup_driver(self):
-        """Настройка драйвера"""
         options = webdriver.ChromeOptions()
 
         if self.headless:
@@ -44,7 +42,6 @@ class WildberriesParser:
             raise
 
     def search(self, query):
-        """Поиск товаров"""
         try:
             encoded_query = quote(query, safe='')
             url = f"https://www.wildberries.ru/catalog/0/search.aspx?search={encoded_query}&sort=popular"
@@ -56,33 +53,26 @@ class WildberriesParser:
             return False
 
     def get_product_info_simple(self):
-        """Простой метод получения информации о товарах"""
         products = []
 
         try:
-            # Прокручиваем для загрузки
             self.driver.execute_script("window.scrollTo(0, 500);")
             time.sleep(2)
 
-            # Ищем карточки товаров
             cards = self.driver.find_elements(By.CSS_SELECTOR, "article.product-card, div.product-card")
 
-            for i, card in enumerate(cards[:40], 1):  # Берем первые 10 товаров
+            for i, card in enumerate(cards[:40], 1):
                 try:
-                    # Получаем весь текст карточки
                     card_text = card.text.strip()
 
                     if not card_text:
                         continue
 
-                    # Разбиваем на строки
                     lines = [line.strip() for line in card_text.split('\n') if line.strip()]
 
-                    # Фильтруем строки - удаляем служебную информацию
                     clean_lines = []
                     for line in lines:
                         line_lower = line.lower()
-                        # ИСКЛЮЧАЕМ служебные строки
                         if any(bad_word in line_lower for bad_word in [
                             'хорошая цена', 'good price',
                             'за отзыв', 'бонус за отзыв',
@@ -92,30 +82,26 @@ class WildberriesParser:
                             'купить', 'в корзину', ' с WB Кошельком'
                         ]):
                             continue
-                        if len(line) > 2:  # Удаляем слишком короткие строки
+                        if len(line) > 2:
                             clean_lines.append(line)
 
                     if len(clean_lines) < 2:
                         continue
 
-                    # НАЗВАНИЕ - обычно самая длинная строка без цены
-                    name = clean_lines[0]  # Первая неслужебная строка
+                    name = clean_lines[0]
                     for line in clean_lines:
                         if '₽' not in line and len(line) > len(name):
                             name = line
 
-                    # ЦЕНА - ищем строку с ₽
                     price = "Цена не указана"
                     for line in clean_lines:
                         if '₽' in line:
-                            # Берем первую цену в строке
                             price_match = re.search(r'(\d[\d\s]*)\s*₽', line)
                             if price_match:
                                 price_value = price_match.group(1).replace(' ', '').replace('\xa0', '')
                                 price = f"{int(price_value):,}".replace(',', ' ') + ' ₽'
                                 break
 
-                    # ССЫЛКА
                     link = ""
                     try:
                         link_elem = card.find_element(By.CSS_SELECTOR, "a[href*='/catalog/']")
@@ -125,7 +111,6 @@ class WildberriesParser:
                     except:
                         pass
 
-                    # АРТИКУЛ из ссылки
                     article = ""
                     if link:
                         match = re.search(r'/(\d{6,})/', link)
@@ -151,7 +136,6 @@ class WildberriesParser:
         return products
 
     def find_cheapest_product(self, products):
-        """Находит самый дешевый товар"""
         if not products:
             return None
 
@@ -175,19 +159,15 @@ class WildberriesParser:
         return cheapest
 
     def process_query(self, query):
-        """Основной метод обработки запроса"""
         print(f"[WILDBERRIES] Обрабатываю запрос: '{query}'")
 
         try:
-            # Поиск
             if not self.search(query):
                 return None
 
-            # Сбор товаров
             products = self.get_product_info_simple()
             print(f"[WILDBERRIES] Собрано {len(products)} товаров")
 
-            # Находим самый дешевый
             cheapest = self.find_cheapest_product(products)
 
             if cheapest:
@@ -201,7 +181,6 @@ class WildberriesParser:
             return None
 
     def close(self):
-        """Закрытие драйвера"""
         if self.driver:
             try:
                 self.driver.quit()
